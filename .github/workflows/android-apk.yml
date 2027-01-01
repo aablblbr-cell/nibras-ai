@@ -1,0 +1,64 @@
+name: Build Nibras AI APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Create Android Flutter wrapper
+        run: flutter create --platforms=android --org iq.nibras --project-name nibras_ai build_src
+      - name: Copy app source and assets
+        run: |
+          rm -rf build_src/lib
+          cp -r lib build_src/lib
+          if [ -d assets ]; then cp -r assets build_src/assets; fi
+          cp pubspec.yaml build_src/pubspec.yaml
+      - name: Add Android INTERNET & TTS queries permissions
+        run: |
+          python3 - << 'PYEOF'
+          p = "build_src/android/app/src/main/AndroidManifest.xml"
+          with open(p, "r", encoding="utf-8") as f:
+              txt = f.read()
+          if "android.permission.INTERNET" not in txt:
+              txt = txt.replace(
+                  "<application",
+                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n    <application',
+                  1
+              )
+          txt = txt.replace('android:label="nibras_ai"', 'android:label="نِبراس AI"')
+          with open(p, "w", encoding="utf-8") as f:
+              f.write(txt)
+          PYEOF
+      - name: Get packages
+        working-directory: build_src
+        run: flutter pub get
+      - name: Analyze code
+        working-directory: build_src
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Build release APK
+        working-directory: build_src
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nibras-ai-release-apk
+          path: build_src/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
