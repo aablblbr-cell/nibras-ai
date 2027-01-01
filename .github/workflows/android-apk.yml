@@ -23,13 +23,53 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+      - name: Generate original royalty-free WAV audio assets
+        run: |
+          mkdir -p assets/audio
+          python3 - << 'PYEOF'
+          import os, math, wave, struct
+          out = "assets/audio"
+          SR = 22050
+          def write_wav(name, samples):
+              with wave.open(os.path.join(out, name), "w") as w:
+                  w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+                  w.writeframes(struct.pack("<" + "h" * len(samples), *[max(-32767, min(32767, int(s * 32767))) for s in samples]))
+          def tone(freq, dur, vol=0.4, decay=4.0):
+              n = int(SR * dur)
+              return [math.sin(2 * math.pi * freq * (i / SR)) * math.exp(-decay * (i / SR)) * min(1.0, (i / SR) / 0.008) * vol for i in range(n)]
+          def cat(*parts):
+              r = []
+              for p in parts: r.extend(p)
+              return r
+          def amb(chords, dur=3.6, vol=0.14):
+              n = int(SR * dur); r = [0.0] * n; seg = n // len(chords)
+              for idx, fs in enumerate(chords):
+                  st = idx * seg
+                  for i in range(seg):
+                      t = i / SR
+                      r[st + i] += (sum(math.sin(2 * math.pi * f * t) for f in fs) / len(fs)) * (math.sin(math.pi * i / seg) ** 0.55) * vol
+              return r
+          write_wav("like.wav", cat(tone(660, 0.07, 0.35, 18), tone(990, 0.14, 0.35, 12)))
+          write_wav("comment.wav", tone(520, 0.10, 0.30, 16))
+          write_wav("nav.wav", tone(420, 0.05, 0.20, 28))
+          write_wav("follow.wav", cat(tone(523.25, 0.09, 0.35, 14), tone(659.25, 0.09, 0.35, 14), tone(783.99, 0.18, 0.35, 8)))
+          write_wav("message.wav", cat(tone(784, 0.08, 0.30, 18), tone(1046.5, 0.16, 0.30, 10)))
+          write_wav("join.wav", cat(tone(440, 0.10, 0.25, 12), tone(587.33, 0.18, 0.28, 9)))
+          write_wav("notify.wav", cat(tone(880, 0.09, 0.30, 14), tone(1174.66, 0.20, 0.30, 9)))
+          write_wav("gift_box.wav", cat(tone(523.25, 0.07, 0.30, 16), tone(659.25, 0.07, 0.30, 16), tone(1046.5, 0.22, 0.35, 7)))
+          write_wav("gift.wav", cat(tone(523.25, 0.10, 0.35, 10), tone(659.25, 0.10, 0.35, 10), tone(783.99, 0.10, 0.35, 10), tone(1046.5, 0.35, 0.42, 4)))
+          write_wav("special.wav", cat(tone(587.33, 0.09, 0.35, 10), tone(880, 0.09, 0.35, 10), tone(1174.66, 0.12, 0.35, 9), tone(1567.98, 0.38, 0.42, 4)))
+          write_wav("bg_home.wav", amb([[220,261.63,329.63],[196,246.94,293.66],[174.61,220,261.63],[196,246.94,329.63]], 4.0, 0.12))
+          write_wav("bg_live.wav", amb([[261.63,329.63,392],[293.66,349.23,440],[329.63,392,493.88],[261.63,329.63,523.25]], 3.2, 0.15))
+          write_wav("bg_comedy.wav", amb([[329.63,415.3],[349.23,440],[392,493.88],[293.66,369.99]], 2.8, 0.13))
+          PYEOF
       - name: Create Android Flutter wrapper
         run: flutter create --platforms=android --org iq.nibras --project-name nibras_ai build_src
       - name: Copy app source and assets
         run: |
           rm -rf build_src/lib
           cp -r lib build_src/lib
-          if [ -d assets ]; then cp -r assets build_src/assets; fi
+          cp -r assets build_src/assets
           cp pubspec.yaml build_src/pubspec.yaml
       - name: Add Android INTERNET & TTS queries permissions
         run: |
