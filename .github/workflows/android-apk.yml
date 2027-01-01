@@ -68,6 +68,7 @@ jobs:
       - name: Copy app source and assets
         run: |
           rm -rf build_src/lib
+          rm -rf build_src/test
           cp -r lib build_src/lib
           cp -r assets build_src/assets
           cp pubspec.yaml build_src/pubspec.yaml
